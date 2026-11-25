@@ -1,0 +1,217 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Innovatech HR Portal</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f3f5f9;
+            margin: 0;
+            color: #222;
+        }
+
+        header {
+            background: #243b55;
+            color: white;
+            padding: 20px 40px;
+        }
+
+        main {
+            max-width: 850px;
+            margin: 30px auto;
+            padding: 0 20px;
+        }
+
+        .card {
+            background: white;
+            padding: 25px;
+            margin-bottom: 20px;
+            border-radius: 8px;
+        }
+
+        input, select, button {
+            padding: 10px;
+            margin: 5px 0;
+            box-sizing: border-box;
+            width: 100%;
+        }
+
+        button {
+            background: #243b55;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #365779;
+        }
+
+        li {
+            padding: 8px 0;
+        }
+
+        .error {
+            color: #c62828;
+        }
+
+        .success {
+            color: #2e7d32;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h2>Innovatech Solutions</h2>
+    <p>Employee Management Portal - Prototype v0.2.0</p>
+</header>
+
+<main>
+    <div class="card">
+        <h3>Employee Onboarding</h3>
+
+        <form id="employeeForm">
+            <input
+                    id="name"
+                    placeholder="Employee Name"
+                    required
+            >
+
+            <input
+                    id="email"
+                    type="email"
+                    placeholder="Email Address"
+                    required
+            >
+
+            <input
+                    id="department"
+                    placeholder="Department"
+                    required
+            >
+
+            <select id="role" required>
+                <option value="Finance">Finance</option>
+                <option value="IT Support">IT Support</option>
+            </select>
+
+            <button type="submit">Create Employee</button>
+        </form>
+
+        <p id="message"></p>
+    </div>
+
+    <div class="card">
+        <h3>Employee Records</h3>
+
+        <button onclick="loadEmployees()">
+            Refresh Employees
+        </button>
+
+        <ul id="employees"></ul>
+    </div>
+</main>
+
+<script>
+    const API = "http://127.0.0.1:8000";
+
+    // Retrieve employees from PostgreSQL through FastAPI
+    async function loadEmployees() {
+        const list = document.getElementById("employees");
+
+        try {
+            const response = await fetch(`${API}/employees`);
+
+            if (!response.ok) {
+                throw new Error("Could not retrieve employees");
+            }
+
+            const employees = await response.json();
+
+            list.replaceChildren();
+
+            if (employees.length === 0) {
+                const item = document.createElement("li");
+                item.textContent = "No employees found.";
+                list.appendChild(item);
+                return;
+            }
+
+            employees.forEach(emp => {
+                const item = document.createElement("li");
+
+                item.textContent =
+                    `${emp.name} | ${emp.department} | ` +
+                    `${emp.role} | ${emp.status}`;
+
+                list.appendChild(item);
+            });
+
+        } catch (error) {
+            list.textContent =
+                "Unable to load employees. Check the backend connection.";
+        }
+    }
+
+    // Submit employee information to FastAPI
+    document.getElementById("employeeForm")
+        .addEventListener("submit", async (event) => {
+            event.preventDefault();
+
+            const employee = {
+                name: document.getElementById("name").value.trim(),
+                email: document.getElementById("email").value.trim(),
+                department: document.getElementById("department").value.trim(),
+                role: document.getElementById("role").value
+            };
+
+            const message = document.getElementById("message");
+
+            try {
+                const response = await fetch(`${API}/employees`, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify(employee)
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+
+                    if (response.status === 409) {
+                        throw new Error("An employee with this email already exists.");
+                    }
+
+                    throw new Error(
+                        typeof errorData.detail === "string"
+                            ? errorData.detail
+                            : "Could not create employee."
+                    );
+                }
+
+                message.textContent = "Employee created successfully!";
+                message.className = "success";
+
+                event.target.reset();
+
+                await loadEmployees();
+
+            } catch (error) {
+                message.textContent = error.message;
+                message.className = "error";
+            }
+        });
+
+    // Load existing employees when opening the portal
+    loadEmployees();
+</script>
+
+</body>
+</html>
