@@ -167,6 +167,7 @@ conda-meta/
 .spyproject
 
 **/.venv/
+terraform.tfvars
 
 *.pyc
 # Rope project settings
@@ -225,3 +226,17 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+crash.log
+crash.*.log
+
+# Local credentials and IDE settings
+.env.*
+!.env.example
+.idea/
