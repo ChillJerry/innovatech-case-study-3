@@ -1,4 +1,3 @@
-
 variable "deploy_rds" {
   description = "Whether to deploy the PostgreSQL RDS instance"
   type        = bool

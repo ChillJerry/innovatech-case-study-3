@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -7,6 +6,10 @@
     <title>Innovatech HR Portal</title>
 
     <style>
+        * {
+            box-sizing: border-box;
+        }
+
         body {
             font-family: Arial, sans-serif;
             background: #f3f5f9;
@@ -17,11 +20,54 @@
         header {
             background: #243b55;
             color: white;
-            padding: 20px 40px;
+            padding: 24px 40px;
+        }
+
+        header h2 {
+            margin: 0 0 8px;
+        }
+
+        header p {
+            margin: 4px 0;
+        }
+
+        .auth-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        .tabs {
+            display: flex;
+            gap: 8px;
+            background: #1c3048;
+            padding: 12px 40px;
+        }
+
+        .tab-button {
+            background: transparent;
+            color: #dce5ef;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .tab-button:hover {
+            background: #365779;
+        }
+
+        .tab-button.active {
+            background: white;
+            color: #243b55;
+            font-weight: bold;
         }
 
         main {
-            max-width: 850px;
+            max-width: 950px;
             margin: 30px auto;
             padding: 0 20px;
         }
@@ -33,26 +79,65 @@
             border-radius: 8px;
         }
 
-        input, select, button {
-            padding: 10px;
-            margin: 5px 0;
-            box-sizing: border-box;
+        h3 {
+            margin-top: 0;
+        }
+
+        input, select {
             width: 100%;
+            padding: 11px;
+            margin: 6px 0;
+            border: 1px solid #bbb;
+            border-radius: 4px;
+            font-size: 14px;
         }
 
         button {
+            cursor: pointer;
+            font-family: inherit;
+        }
+
+        .primary-button {
+            width: 100%;
+            padding: 12px;
+            margin-top: 8px;
             background: #243b55;
             color: white;
             border: none;
-            cursor: pointer;
+            border-radius: 4px;
         }
 
-        button:hover {
+        .primary-button:hover {
             background: #365779;
         }
 
-        li {
-            padding: 8px 0;
+        .danger-button {
+            background: #c62828;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            padding: 11px 18px;
+        }
+
+        .danger-button:hover {
+            background: #a51f1f;
+        }
+
+        .secondary-button {
+            background: white;
+            color: #243b55;
+            border: 1px solid #243b55;
+            border-radius: 4px;
+            padding: 10px 16px;
+        }
+
+        .secondary-button:hover {
+            background: #edf2f7;
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
         }
 
         .error {
@@ -62,6 +147,169 @@
         .success {
             color: #2e7d32;
         }
+
+        .muted {
+            color: #666;
+            font-size: 14px;
+        }
+
+        .notice {
+            background: #fff7e6;
+            border: 1px solid #efd5a3;
+            border-radius: 6px;
+            padding: 12px;
+            font-size: 13px;
+            color: #75541c;
+            margin: 15px 0;
+        }
+
+        .employee-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+            border-bottom: 1px solid #e5e5e5;
+            padding: 15px 0;
+        }
+
+        .employee-row:last-child {
+            border-bottom: none;
+        }
+
+        .employee-details {
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+
+        .employee-details strong {
+            display: block;
+            margin-bottom: 5px;
+        }
+
+        .employee-details p {
+            margin: 4px 0;
+            color: #666;
+            font-size: 13px;
+        }
+
+        .status {
+            display: inline-block;
+            padding: 5px 10px;
+            border-radius: 15px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .status-pending {
+            background: #fff3cd;
+            color: #856404;
+        }
+
+        .status-active {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .status-inactive {
+            background: #f1d7da;
+            color: #842029;
+        }
+
+        .employee-statuses {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 6px;
+        }
+
+        .employee-choice {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 15px;
+            width: 100%;
+            padding: 15px;
+            margin: 8px 0;
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            text-align: left;
+        }
+
+        .employee-choice:hover {
+            border-color: #365779;
+            background: #f7faff;
+        }
+
+        .employee-choice.selected {
+            border: 2px solid #243b55;
+            background: #edf2f7;
+        }
+
+        .selection-panel {
+            margin-top: 20px;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            background: #fafafa;
+        }
+
+        .selection-panel p {
+            overflow-wrap: anywhere;
+        }
+
+        .toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+
+        .toolbar input {
+            flex: 1;
+            min-width: 200px;
+        }
+
+        #authMessage {
+            max-width: 950px;
+            margin: 20px auto;
+            padding: 0 20px;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
+        @media (max-width: 600px) {
+            header {
+                padding: 20px;
+            }
+
+            .tabs {
+                padding: 10px;
+                gap: 4px;
+            }
+
+            .tab-button {
+                flex: 1;
+                padding: 12px 8px;
+                font-size: 12px;
+            }
+
+            .card {
+                padding: 18px;
+            }
+
+            .employee-row {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+
+            .employee-statuses {
+                align-items: flex-start;
+            }
+        }
     </style>
 </head>
 
@@ -69,148 +317,833 @@
 
 <header>
     <h2>Innovatech Solutions</h2>
-    <p>Employee Management Portal - Prototype v0.2.0</p>
+    <p>Employee Management Portal - Prototype v0.3.0</p>
+
+    <div class="auth-bar">
+        <p id="authStatus">Connecting to Keycloak...</p>
+        <button id="logoutButton" class="danger-button" hidden>
+            Logout
+        </button>
+    </div>
 </header>
 
-<main>
-    <div class="card">
-        <h3>Employee Onboarding</h3>
+<nav id="navigation" class="tabs" aria-label="HR portal navigation" hidden>
+    <button class="tab-button active" data-tab="onboarding" type="button">
+        Onboarding
+    </button>
 
-        <form id="employeeForm">
+    <button class="tab-button" data-tab="offboarding" type="button">
+        Offboarding
+    </button>
+
+    <button class="tab-button" data-tab="employees" type="button">
+        Employees
+    </button>
+</nav>
+
+<div id="authMessage" role="status"></div>
+
+<main id="portal" hidden>
+
+    <section id="tab-onboarding" class="tab-panel">
+        <div class="card">
+            <h3>Employee Onboarding</h3>
+
+            <p class="muted">
+                Register a new employee and assign their department and role.
+            </p>
+
+            <form id="employeeForm">
+                <input
+                        id="name"
+                        placeholder="Employee Name"
+                        aria-label="Employee Name"
+                        required
+                >
+
+                <input
+                        id="email"
+                        type="email"
+                        placeholder="Email Address"
+                        aria-label="Email Address"
+                        required
+                >
+
+                <input
+                        id="department"
+                        placeholder="Department"
+                        aria-label="Department"
+                        required
+                >
+
+                <select id="role" aria-label="Employee Role" required>
+                    <option value="Finance">Finance</option>
+                    <option value="IT Support">IT Support</option>
+                </select>
+
+                <button
+                        id="createEmployeeButton"
+                        class="primary-button"
+                        type="submit"
+                >
+                    Create Employee
+                </button>
+            </form>
+
+            <p id="onboardingMessage" role="status"></p>
+        </div>
+
+    </section>
+
+    <section id="tab-offboarding" class="tab-panel" hidden>
+        <div class="card">
+            <h3>Employee Offboarding</h3>
+
+            <p class="muted">
+                Search for an employee, select their record, and initiate
+                identity offboarding.
+            </p>
+
             <input
-                    id="name"
-                    placeholder="Employee Name"
-                    required
+                    id="offboardSearch"
+                    type="search"
+                    placeholder="Search employees by name, email, or department"
+                    aria-label="Search employees for offboarding"
             >
 
-            <input
-                    id="email"
-                    type="email"
-                    placeholder="Email Address"
-                    required
-            >
+            <div id="offboardCandidates"></div>
 
-            <input
-                    id="department"
-                    placeholder="Department"
-                    required
-            >
+            <div id="selectedEmployee" class="selection-panel" hidden>
+                <h3>Selected Employee</h3>
 
-            <select id="role" required>
-                <option value="Finance">Finance</option>
-                <option value="IT Support">IT Support</option>
-            </select>
+                <p id="selectedEmployeeDetails"></p>
 
-            <button type="submit">Create Employee</button>
-        </form>
+                <button
+                        id="confirmOffboarding"
+                        type="button"
+                        class="danger-button"
+                >
+                    Offboard Employee
+                </button>
+            </div>
 
-        <p id="message"></p>
-    </div>
+            <p id="offboardingMessage" role="status"></p>
+        </div>
+    </section>
 
-    <div class="card">
-        <h3>Employee Records</h3>
+    <section id="tab-employees" class="tab-panel" hidden>
+        <div class="card">
+            <h3>Employee Directory</h3>
 
-        <button onclick="loadEmployees()">
-            Refresh Employees
-        </button>
+            <p class="muted">
+                Overview of employees and their current onboarding
+                or offboarding status.
+            </p>
 
-        <ul id="employees"></ul>
-    </div>
+            <div class="toolbar">
+                <input
+                        id="employeeSearch"
+                        type="search"
+                        placeholder="Search employees"
+                        aria-label="Search employee directory"
+                >
+
+                <button
+                        id="refreshEmployees"
+                        class="secondary-button"
+                        type="button"
+                >
+                    Refresh
+                </button>
+            </div>
+
+            <p id="employeeCount" class="muted"></p>
+
+            <div id="employeeList"></div>
+
+            <p id="employeesMessage" role="status"></p>
+        </div>
+    </section>
+
 </main>
 
-<script>
+<script type="module">
+    import Keycloak from "https://cdn.jsdelivr.net/npm/keycloak-js@26.2.5/+esm";
+
     const API = "http://127.0.0.1:8000";
 
-    // Retrieve employees from PostgreSQL through FastAPI
-    async function loadEmployees() {
-        const list = document.getElementById("employees");
+    const keycloak = new Keycloak({
+        url: "http://127.0.0.1:8080",
+        realm: "innovatech",
+        clientId: "innovatech-hr-portal"
+    });
+
+    const portal = document.getElementById("portal");
+    const navigation = document.getElementById("navigation");
+    const authStatus = document.getElementById("authStatus");
+    const authMessage = document.getElementById("authMessage");
+    const logoutButton = document.getElementById("logoutButton");
+    const employeeForm = document.getElementById("employeeForm");
+    const createButton = document.getElementById("createEmployeeButton");
+    const refreshButton = document.getElementById("refreshEmployees");
+    const offboardButton = document.getElementById("confirmOffboarding");
+
+    let employees = [];
+    let selectedEmployeeId = null;
+    let workspacePollInProgress = false;
+
+    function showMessage(elementId, message, type = "") {
+        const element = document.getElementById(elementId);
+        element.textContent = message;
+        element.className = type;
+    }
+
+    function displayAuthError(message) {
+        portal.hidden = true;
+        navigation.hidden = true;
+        authStatus.textContent = "Access unavailable";
+        authMessage.textContent = message;
+        authMessage.className = "error";
+    }
+
+    async function authHeaders() {
+        if (!keycloak.authenticated ||
+            !keycloak.hasRealmRole("hr-manager")) {
+            throw new Error("HR authentication required");
+        }
 
         try {
-            const response = await fetch(`${API}/employees`);
+            await keycloak.updateToken(30);
+        } catch (error) {
+            displayAuthError("Your session has expired.");
+            throw new Error("Your session has expired");
+        }
 
-            if (!response.ok) {
-                throw new Error("Could not retrieve employees");
+        return {
+            Authorization: `Bearer ${keycloak.token}`
+        };
+    }
+
+    async function apiRequest(endpoint, options = {}) {
+        const headers = {
+            ...options.headers,
+            ...(await authHeaders())
+        };
+
+        const response = await fetch(`${API}${endpoint}`, {
+            ...options,
+            headers
+        });
+
+        if (response.status === 401) {
+            throw new Error("Authentication failed or session expired");
+        }
+
+        if (response.status === 403) {
+            throw new Error("Access denied: HR permission required");
+        }
+
+        return response;
+    }
+
+    async function readApiError(response, fallback) {
+        try {
+            const data = await response.json();
+
+            if (typeof data.detail === "string") {
+                return data.detail;
             }
+        } catch (error) {
+            return fallback;
+        }
 
-            const employees = await response.json();
+        return fallback;
+    }
 
-            list.replaceChildren();
+    function getStatusClass(status) {
+        if (status === "Active") {
+            return "status-active";
+        }
 
-            if (employees.length === 0) {
-                const item = document.createElement("li");
-                item.textContent = "No employees found.";
-                list.appendChild(item);
-                return;
-            }
+        if (status === "Inactive") {
+            return "status-inactive";
+        }
 
-            employees.forEach(emp => {
-                const item = document.createElement("li");
+        return "status-pending";
+    }
 
-                item.textContent =
-                    `${emp.name} | ${emp.department} | ` +
-                    `${emp.role} | ${emp.status}`;
+    function makeStatusBadge(status) {
+        const badge = document.createElement("span");
 
-                list.appendChild(item);
+        badge.className = `status ${getStatusClass(status)}`;
+        badge.textContent = status || "Unknown";
+
+        return badge;
+    }
+
+    function makeWorkspaceStatusBadge(employee) {
+        const status = employee.workspace_status || "not_requested";
+        const labels = {
+            not_requested: "Not requested",
+            starting: "Starting Windows",
+            submitted: "Installing software",
+            baseline_pending: "Applying security baseline",
+            baseline_failed: "Security baseline failed",
+            completed: "Completed",
+            failed: "Failed",
+            cleanup_pending: "Cleanup pending",
+            terminating: "Terminating",
+            terminated: "Terminated",
+            termination_failed: "Termination failed"
+        };
+        const badge = document.createElement("span");
+
+        badge.className = `status ${
+            status === "completed"
+                ? "status-active"
+                : ["failed", "baseline_failed", "termination_failed", "terminated"].includes(status)
+                    ? "status-inactive"
+                    : "status-pending"
+        }`;
+        badge.textContent = `Workspace: ${labels[status] || status}`;
+
+        if (
+            ["failed", "baseline_failed", "termination_failed"].includes(status) &&
+            employee.workspace_error
+        ) {
+            badge.title = employee.workspace_error;
+        }
+
+        return badge;
+    }
+
+    function createEmployeeDetails(employee) {
+        const details = document.createElement("div");
+        details.className = "employee-details";
+
+        const name = document.createElement("strong");
+        name.textContent = employee.name;
+
+        const email = document.createElement("p");
+        email.textContent = employee.email;
+
+        const information = document.createElement("p");
+        information.textContent =
+            `${employee.department} | ${employee.role}`;
+
+        details.append(name, email, information);
+
+        return details;
+    }
+
+    function renderEmployeeDirectory() {
+        const list = document.getElementById("employeeList");
+        const search = document.getElementById("employeeSearch")
+            .value.trim().toLowerCase();
+
+        list.replaceChildren();
+
+        const filtered = employees.filter(employee => {
+            const content = [
+                employee.name,
+                employee.email,
+                employee.department,
+                employee.role,
+                employee.status
+            ].join(" ").toLowerCase();
+
+            return content.includes(search);
+        });
+
+        document.getElementById("employeeCount").textContent =
+            `${filtered.length} employee(s) found`;
+
+        if (filtered.length === 0) {
+            const empty = document.createElement("p");
+            empty.className = "muted";
+            empty.textContent = "No matching employees found.";
+            list.appendChild(empty);
+            return;
+        }
+
+        filtered.forEach(employee => {
+            const row = document.createElement("div");
+            row.className = "employee-row";
+
+            const statuses = document.createElement("div");
+            statuses.className = "employee-statuses";
+            statuses.append(
+                makeStatusBadge(employee.status),
+                makeWorkspaceStatusBadge(employee)
+            );
+
+            row.append(createEmployeeDetails(employee), statuses);
+
+            list.appendChild(row);
+        });
+    }
+
+    function renderOffboarding() {
+        const container = document.getElementById("offboardCandidates");
+        const search = document.getElementById("offboardSearch")
+            .value.trim().toLowerCase();
+
+        container.replaceChildren();
+
+        const available = employees.filter(employee =>
+            employee.status !== "Inactive"
+        );
+
+        const filtered = available.filter(employee => {
+            const content = [
+                employee.name,
+                employee.email,
+                employee.department,
+                employee.role
+            ].join(" ").toLowerCase();
+
+            return content.includes(search);
+        });
+
+        if (filtered.length === 0) {
+            const empty = document.createElement("p");
+            empty.className = "muted";
+            empty.textContent = "No matching employees available.";
+            container.appendChild(empty);
+        }
+
+        filtered.forEach(employee => {
+            const button = document.createElement("button");
+            button.type = "button";
+
+            const isSelected = selectedEmployeeId === employee.id;
+
+            button.className =
+                `employee-choice${isSelected ? " selected" : ""}`;
+
+            button.setAttribute("aria-pressed", String(isSelected));
+
+            button.append(
+                createEmployeeDetails(employee),
+                makeStatusBadge(employee.status)
+            );
+
+            button.addEventListener("click", () => {
+                selectedEmployeeId = employee.id;
+                showMessage("offboardingMessage", "");
+                renderOffboarding();
             });
 
-        } catch (error) {
-            list.textContent =
-                "Unable to load employees. Check the backend connection.";
+            container.appendChild(button);
+        });
+
+        const selected = employees.find(employee =>
+            employee.id === selectedEmployeeId &&
+            employee.status !== "Inactive"
+        );
+
+        const panel = document.getElementById("selectedEmployee");
+
+        if (!selected) {
+            selectedEmployeeId = null;
+            panel.hidden = true;
+            return;
+        }
+
+        panel.hidden = false;
+
+        document.getElementById("selectedEmployeeDetails").textContent =
+            `${selected.name} | ${selected.email} | ` +
+            `${selected.department} | ${selected.role} | ${selected.status}`;
+
+        offboardButton.textContent = `Offboard ${selected.name}`;
+    }
+
+
+    async function refreshWorkspaceStatuses() {
+        if (workspacePollInProgress) {
+            return;
+        }
+
+
+        const pending = employees.filter(employee => {
+            const provisioning = (
+                employee.status !== "Inactive" &&
+                ["starting", "submitted", "baseline_pending", "baseline_failed"].includes(employee.workspace_status)
+            );
+
+            const terminating = (
+                employee.status === "Inactive" &&
+                employee.workspace_status === "terminating"
+            );
+
+            return (
+                (provisioning || terminating) &&
+                (employee.workspace_instance_id || employee.workspace_command_id)
+            );
+        });
+
+
+        if (pending.length === 0) {
+            return;
+        }
+
+        workspacePollInProgress = true;
+
+        try {
+            const results = await Promise.allSettled(
+                pending.map(async employee => {
+                    const response = await apiRequest(
+                        `/employees/${employee.id}/workspace`
+                    );
+
+                    if (!response.ok) {
+                        throw new Error(
+                            await readApiError(
+                                response,
+                                "Could not retrieve workspace status"
+                            )
+                        );
+                    }
+
+                    return response.json();
+                })
+            );
+
+            let failures = 0;
+
+            for (const result of results) {
+                if (result.status !== "fulfilled") {
+                    failures += 1;
+                    continue;
+                }
+
+                const status = result.value;
+                const employee = employees.find(item =>
+                    item.id === status.employee_id
+                );
+
+                if (employee) {
+                    employee.status = status.status;
+                    employee.workspace_instance_id = status.workspace_instance_id;
+                    employee.workspace_command_id = status.workspace_command_id;
+                    employee.workspace_status = status.workspace_status;
+                    employee.workspace_error = status.workspace_error;
+                }
+            }
+
+            renderEmployeeDirectory();
+
+            if (failures > 0) {
+                showMessage(
+                    "employeesMessage",
+                    `Could not refresh workspace status for ${failures} employee(s).`,
+                    "error"
+                );
+            } else {
+                showMessage("employeesMessage", "");
+            }
+        } finally {
+            workspacePollInProgress = false;
         }
     }
 
-    // Submit employee information to FastAPI
-    document.getElementById("employeeForm")
-        .addEventListener("submit", async (event) => {
-            event.preventDefault();
 
-            const employee = {
-                name: document.getElementById("name").value.trim(),
-                email: document.getElementById("email").value.trim(),
-                department: document.getElementById("department").value.trim(),
-                role: document.getElementById("role").value
-            };
+    async function loadEmployees() {
+        refreshButton.disabled = true;
 
-            const message = document.getElementById("message");
+        try {
+            const response = await apiRequest("/employees");
 
-            try {
-                const response = await fetch(`${API}/employees`, {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
-                    body: JSON.stringify(employee)
-                });
-
-                if (!response.ok) {
-                    const errorData = await response.json();
-
-                    if (response.status === 409) {
-                        throw new Error("An employee with this email already exists.");
-                    }
-
-                    throw new Error(
-                        typeof errorData.detail === "string"
-                            ? errorData.detail
-                            : "Could not create employee."
-                    );
-                }
-
-                message.textContent = "Employee created successfully!";
-                message.className = "success";
-
-                event.target.reset();
-
-                await loadEmployees();
-
-            } catch (error) {
-                message.textContent = error.message;
-                message.className = "error";
+            if (!response.ok) {
+                throw new Error(
+                    await readApiError(response, "Could not retrieve employees")
+                );
             }
+
+            employees = await response.json();
+
+            showMessage("employeesMessage", "");
+
+            renderEmployeeDirectory();
+            renderOffboarding();
+            await refreshWorkspaceStatuses();
+
+        } catch (error) {
+            employees = [];
+            selectedEmployeeId = null;
+
+            renderEmployeeDirectory();
+            renderOffboarding();
+
+            showMessage("employeesMessage", error.message, "error");
+            showMessage("offboardingMessage", error.message, "error");
+
+        } finally {
+            refreshButton.disabled = false;
+        }
+    }
+
+    employeeForm.addEventListener("submit", async event => {
+        event.preventDefault();
+
+        const employee = {
+            name: document.getElementById("name").value.trim(),
+            email: document.getElementById("email").value.trim(),
+            department: document.getElementById("department").value.trim(),
+            role: document.getElementById("role").value
+        };
+
+        createButton.disabled = true;
+
+        showMessage(
+            "onboardingMessage",
+            "Creating employee and assigning Keycloak role..."
+        );
+
+        try {
+            const response = await apiRequest("/employees", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify(employee)
+            });
+
+            if (!response.ok) {
+                throw new Error(
+                    await readApiError(response, "Employee creation failed")
+                );
+            }
+
+            const createdEmployee = await response.json();
+            const workspaceStatus = createdEmployee.workspace_provisioning?.status;
+            employeeForm.reset();
+
+            if (workspaceStatus === "starting") {
+                showMessage(
+                    "onboardingMessage",
+                    "Employee created. A dedicated Windows workspace is starting. Track its progress in the Employees tab.",
+                    "success"
+                );
+            } else if (workspaceStatus === "submitted") {
+                showMessage(
+                    "onboardingMessage",
+                    "Employee created. Workspace configuration submitted to AWS. Check the Employees tab for its status.",
+                    "success"
+                );
+            } else if (workspaceStatus === "failed" || workspaceStatus === "dispatch_failed") {
+                showMessage(
+                    "onboardingMessage",
+                    "Employee created, but workspace configuration failed to dispatch. Check the Employees tab.",
+                    "error"
+                );
+            } else {
+                showMessage(
+                    "onboardingMessage",
+                    "Employee created. Workspace configuration was not confirmed.",
+                    ""
+                );
+            }
+
+            await loadEmployees();
+
+        } catch (error) {
+            showMessage(
+                "onboardingMessage",
+                error.message,
+                "error"
+            );
+        } finally {
+            createButton.disabled = false;
+        }
+    });
+
+    offboardButton.addEventListener("click", async () => {
+        const employee = employees.find(item =>
+            item.id === selectedEmployeeId &&
+            item.status !== "Inactive"
+        );
+
+        if (!employee) {
+            showMessage(
+                "offboardingMessage",
+                "Please select an employee.",
+                "error"
+            );
+            return;
+        }
+
+        const confirmed = window.confirm(
+            `Offboard ${employee.name}?\n\n` +
+            `Email: ${employee.email}\n\n` +
+            "This will disable their Keycloak account, request session " +
+            "revocation, remove their employee group, and mark them " +
+            "Inactive in PostgreSQL.\n\n" +
+            "If this employee has a dedicated AWS workspace, its EC2 instance and delete-on-termination volumes will be permanently deleted."
+        );
+
+        if (!confirmed) {
+            return;
+        }
+
+        offboardButton.disabled = true;
+
+        showMessage(
+            "offboardingMessage",
+            "Processing employee offboarding..."
+        );
+
+        try {
+            const response = await apiRequest(
+                `/employees/${employee.id}/offboard`,
+                { method: "POST" }
+            );
+
+            if (!response.ok) {
+                throw new Error(
+                    await readApiError(response, "Offboarding failed")
+                );
+            }
+
+            selectedEmployeeId = null;
+
+
+            const offboardResult = await response.json();
+            const cleanup = offboardResult.workspace_cleanup;
+
+            selectedEmployeeId = null;
+
+            if (cleanup?.status === "termination_failed") {
+                showMessage(
+                    "offboardingMessage",
+                    `${employee.name} was offboarded, but AWS workspace termination failed. Cleanup must be retried.`,
+                    "error"
+                );
+            } else if (cleanup?.status === "terminating") {
+                showMessage(
+                    "offboardingMessage",
+                    `${employee.name} was offboarded. AWS workspace termination is in progress.`,
+                    "success"
+                );
+            } else {
+                showMessage(
+                    "offboardingMessage",
+                    `${employee.name} was successfully offboarded.`,
+                    "success"
+                );
+            }
+
+            await loadEmployees();
+
+
+            await loadEmployees();
+
+        } catch (error) {
+            showMessage(
+                "offboardingMessage",
+                error.message,
+                "error"
+            );
+        } finally {
+            offboardButton.disabled = false;
+        }
+    });
+
+    async function switchTab(tabName) {
+        document.querySelectorAll(".tab-button").forEach(button => {
+            button.classList.toggle(
+                "active",
+                button.dataset.tab === tabName
+            );
         });
 
-    // Load existing employees when opening the portal
-    loadEmployees();
+        document.querySelectorAll(".tab-panel").forEach(panel => {
+            panel.hidden = panel.id !== `tab-${tabName}`;
+        });
+
+        if (tabName === "employees" || tabName === "offboarding") {
+            await loadEmployees();
+        }
+    }
+
+    document.querySelectorAll(".tab-button").forEach(button => {
+        button.addEventListener("click", () => {
+            switchTab(button.dataset.tab);
+        });
+    });
+
+    document.getElementById("employeeSearch")
+        .addEventListener("input", renderEmployeeDirectory);
+
+    document.getElementById("offboardSearch")
+        .addEventListener("input", renderOffboarding);
+
+    refreshButton.addEventListener("click", loadEmployees);
+
+    logoutButton.addEventListener("click", async () => {
+        portal.hidden = true;
+        navigation.hidden = true;
+
+        await keycloak.logout({
+            redirectUri: window.location.origin + window.location.pathname
+        });
+    });
+
+    async function initializeAuthentication() {
+        try {
+            const authenticated = await keycloak.init({
+                onLoad: "login-required",
+                pkceMethod: "S256",
+                checkLoginIframe: false
+            });
+
+            if (!authenticated) {
+                displayAuthError("Authentication required.");
+                return;
+            }
+
+            const username =
+                keycloak.tokenParsed?.preferred_username || "Unknown";
+
+            logoutButton.hidden = false;
+
+            if (!keycloak.hasRealmRole("hr-manager")) {
+                displayAuthError(
+                    `Access denied for ${username}. HR role required.`
+                );
+                return;
+            }
+
+            authStatus.textContent = `Logged in as ${username}`;
+            authMessage.textContent = "";
+
+            portal.hidden = false;
+            navigation.hidden = false;
+
+            await loadEmployees();
+
+        } catch (error) {
+            console.error("Keycloak authentication error:", error);
+
+            displayAuthError(
+                "Could not connect to Keycloak. Check that the server is running."
+            );
+        }
+    }
+
+    setInterval(() => {
+        if (!portal.hidden) {
+            refreshWorkspaceStatuses().catch(error => {
+                showMessage(
+                    "employeesMessage",
+                    error.message,
+                    "error"
+                );
+            });
+        }
+    }, 10000);
+    initializeAuthentication();
 </script>
 
 </body>

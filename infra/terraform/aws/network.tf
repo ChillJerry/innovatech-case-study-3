@@ -1,10 +1,7 @@
-
-# Retrieve available AWS Availability Zones
 data "aws_availability_zones" "available" {
   state = "available"
 }
 
-# Main VPC for Case Study 3
 resource "aws_vpc" "main" {
   cidr_block           = "10.50.0.0/16"
   enable_dns_support   = true
@@ -15,7 +12,6 @@ resource "aws_vpc" "main" {
   }
 }
 
-# Private subnets for Windows EC2 workspaces
 resource "aws_subnet" "workspace" {
   count = 2
 
@@ -32,7 +28,6 @@ resource "aws_subnet" "workspace" {
   }
 }
 
-# Private subnets for PostgreSQL RDS
 resource "aws_subnet" "database" {
   count = 2
 
@@ -49,7 +44,6 @@ resource "aws_subnet" "database" {
   }
 }
 
-# Subnet group for future RDS PostgreSQL
 resource "aws_db_subnet_group" "postgres" {
   name = "innovatech-cs3-db-subnets"
 

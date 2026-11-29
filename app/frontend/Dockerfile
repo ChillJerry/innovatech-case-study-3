@@ -1,4 +1,3 @@
-
 FROM nginx:stable-alpine
 
 # Remove default website

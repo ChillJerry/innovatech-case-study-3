@@ -1,5 +1,3 @@
-
-# Security group for Windows employee workspaces
 resource "aws_security_group" "workspace" {
   name        = "innovatech-cs3-workspace-sg"
   description = "Security group for employee Windows workspaces"
@@ -11,7 +9,6 @@ resource "aws_security_group" "workspace" {
   }
 }
 
-# Outbound HTTPS for future SSM connectivity
 resource "aws_vpc_security_group_egress_rule" "workspace_https" {
   security_group_id = aws_security_group.workspace.id
 
@@ -23,7 +20,6 @@ resource "aws_vpc_security_group_egress_rule" "workspace_https" {
   description = "Outbound HTTPS for management services"
 }
 
-# Security group for PostgreSQL RDS
 resource "aws_security_group" "database" {
   name        = "innovatech-cs3-database-sg"
   description = "Security group for private PostgreSQL database"
