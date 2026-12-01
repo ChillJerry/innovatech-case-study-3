@@ -2,15 +2,12 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-# Install Python dependencies
 COPY requirements.txt .
 
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy backend application
-COPY main.py .
+COPY main.py auth.py keycloak_client.py workspace_automation.py ./
 
-# Run as a non-root user
 RUN useradd --create-home appuser
 USER appuser
 

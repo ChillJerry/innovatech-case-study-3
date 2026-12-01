@@ -19,8 +19,14 @@ resource "aws_instance" "kubernetes" {
   iam_instance_profile = aws_iam_instance_profile.workspace_ssm.name
 
   lifecycle {
-    ignore_changes = [associate_public_ip_address]
+    ignore_changes = [
+      associate_public_ip_address,
+      ami
+    ]
+
+    prevent_destroy = true
   }
+
 
   root_block_device {
     volume_size           = 30

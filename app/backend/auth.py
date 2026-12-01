@@ -7,13 +7,23 @@ from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import PyJWKClient
 
-load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+load_dotenv()
 
-ISSUER = f"{os.environ['KEYCLOAK_URL'].rstrip('/')}/realms/{os.environ['KEYCLOAK_REALM']}"
+PUBLIC_KEYCLOAK_URL = os.environ["KEYCLOAK_URL"].rstrip("/")
+INTERNAL_KEYCLOAK_URL = os.getenv(
+    "KEYCLOAK_INTERNAL_URL",
+    PUBLIC_KEYCLOAK_URL
+).rstrip("/")
+
+KEYCLOAK_REALM = os.environ["KEYCLOAK_REALM"]
+
+ISSUER = f"{PUBLIC_KEYCLOAK_URL}/realms/{KEYCLOAK_REALM}"
 AUDIENCE = "innovatech-hr-api"
 CLIENT_ID = "innovatech-hr-portal"
 
-jwks = PyJWKClient(f"{ISSUER}/protocol/openid-connect/certs")
+jwks = PyJWKClient(
+    f"{INTERNAL_KEYCLOAK_URL}/realms/{KEYCLOAK_REALM}/protocol/openid-connect/certs"
+)
 bearer = HTTPBearer(auto_error=False)
 
 

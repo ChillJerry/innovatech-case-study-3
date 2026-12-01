@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 import re
 from botocore.exceptions import ClientError
 
-load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+load_dotenv()
 
 ROLE_CONFIG = {
     "Finance": ("finance", "Finance"),

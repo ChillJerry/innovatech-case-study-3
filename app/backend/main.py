@@ -22,8 +22,7 @@ from workspace_automation import (
     terminate_employee_workspace
 )
 
-
-load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+load_dotenv()
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 logger = logging.getLogger(__name__)
@@ -37,7 +36,9 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:5500",
-        "http://127.0.0.1:5500"
+        "http://127.0.0.1:5500",
+        "http://localhost:8081",
+        "http://127.0.0.1:8081"
     ],
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type", "Authorization"]
@@ -45,9 +46,18 @@ app.add_middleware(
 
 
 def get_connection():
+    host_override = os.getenv("DATABASE_HOST_OVERRIDE")
+
+    connection_options = {
+        "row_factory": dict_row
+    }
+
+    if host_override:
+        connection_options["host"] = host_override
+
     return psycopg.connect(
         DATABASE_URL,
-        row_factory=dict_row
+        **connection_options
     )
 
 WORKSPACE_BASELINE_ASSOCIATION_ID = "ff4033fe-8fa1-4ea6-b059-5a0beafc497d"
@@ -164,54 +174,56 @@ def get_employee_workspace_status(
                 command_id = employee["workspace_command_id"]
 
                 if instance_id and not command_id:
-                    ssm = boto3.client(
-                        "ssm",
-                        region_name=os.getenv(
-                            "AWS_REGION",
-                            "eu-central-1"
-                        )
+                    ec2 = boto3.client(
+                        "ec2",
+                        region_name=os.getenv("AWS_REGION", "eu-central-1")
                     )
 
-                    response = ssm.describe_instance_information(
-                        Filters=[
-                            {
-                                "Key": "InstanceIds",
-                                "Values": [instance_id]
-                            }
-                        ]
+                    response = ec2.describe_instances(
+                        InstanceIds=[instance_id]
                     )
 
-                    online = any(
-                        item["InstanceId"] == instance_id
-                        and item["PingStatus"] == "Online"
-                        for item in response.get(
-                            "InstanceInformationList",
-                            []
-                        )
-                    )
+                    instance = response["Reservations"][0]["Instances"][0]
+                    state = instance["State"]["Name"]
 
-                    if online:
-                        command_id = dispatch_workspace_install(
-                            employee["role"],
-                            instance_id=instance_id
-                        )
+                    if state == "running":
+                        try:
+                            command_id = dispatch_workspace_install(
+                                employee["role"],
+                                instance_id=instance_id
+                            )
+                        except ClientError as exc:
+                            code = exc.response.get("Error", {}).get("Code", "")
 
-                        employee = conn.execute(
-                            """
-                            UPDATE employees
-                            SET workspace_command_id = %s,
-                                workspace_status = 'submitted',
-                                workspace_error = NULL,
-                                workspace_updated_at = NOW()
-                            WHERE id = %s
-                            RETURNING id, role, status,
-                                      workspace_instance_id,
-                                      workspace_command_id,
-                                      workspace_status,
-                                      workspace_error
-                            """,
-                            (command_id, employee_id)
-                        ).fetchone()
+                            if code not in (
+                                "InvalidInstanceId",
+                                "TargetNotConnected"
+                            ):
+                                raise
+
+                            logger.info(
+                                "Workspace %s not ready for SSM (%s)",
+                                instance_id,
+                                code
+                            )
+
+                        if command_id:
+                            employee = conn.execute(
+                                """
+                                UPDATE employees
+                                SET workspace_command_id = %s,
+                                    workspace_status = 'submitted',
+                                    workspace_error = NULL,
+                                    workspace_updated_at = NOW()
+                                WHERE id = %s
+                                RETURNING id, role, status,
+                                          workspace_instance_id,
+                                          workspace_command_id,
+                                          workspace_status,
+                                          workspace_error
+                                """,
+                                (command_id, employee_id)
+                            ).fetchone()
 
                 elif command_id:
                     result = gate_workspace_install_result(

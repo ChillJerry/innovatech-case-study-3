@@ -4,9 +4,12 @@ from pathlib import Path
 import httpx
 from dotenv import load_dotenv
 
-load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+load_dotenv()
 
-KEYCLOAK_URL = os.environ["KEYCLOAK_URL"].rstrip("/")
+KEYCLOAK_URL = os.getenv(
+    "KEYCLOAK_INTERNAL_URL",
+    os.environ["KEYCLOAK_URL"]
+).rstrip("/")
 KEYCLOAK_REALM = os.environ["KEYCLOAK_REALM"]
 CLIENT_ID = os.environ["KEYCLOAK_CLIENT_ID"]
 CLIENT_SECRET = os.environ["KEYCLOAK_CLIENT_SECRET"]

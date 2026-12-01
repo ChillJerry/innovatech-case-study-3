@@ -5,3 +5,4 @@ psycopg[binary]
 python-dotenv
 httpx
 PyJWT[crypto]
+boto3
