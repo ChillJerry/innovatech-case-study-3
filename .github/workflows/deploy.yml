@@ -53,17 +53,93 @@ jobs:
           }
 
           if (Test-Path "app/backend/tests") {
-            py -3 -m unittest discover -s app/backend/tests -p "test_*.py"
+            py -3 -m unittest discover `
+              -s app/backend/tests `
+              -p "test_*.py"
+
             if ($LASTEXITCODE -ne 0) {
               throw "Backend tests failed"
             }
           } else {
-            Write-Host "No backend test suite found; syntax validation passed."
+            Write-Host "No backend test suite found."
+            Write-Host "Python syntax validation passed."
           }
 
           if (!(Test-Path "app/frontend/employee.html")) {
             throw "Employee frontend is missing"
           }
+
+          Write-Host "=== VALIDATION SUCCESSFUL ==="
+
+      # Temporary diagnostic step.
+      # Prints only the JWT identity claims, never the token.
+      - name: Diagnose GitHub OIDC identity
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $baseUrl = $env:ACTIONS_ID_TOKEN_REQUEST_URL
+          $requestToken = $env:ACTIONS_ID_TOKEN_REQUEST_TOKEN
+
+          if (!$baseUrl -or !$requestToken) {
+            throw "GitHub OIDC token request is unavailable"
+          }
+
+          $separator = if ($baseUrl.Contains("?")) {
+            "&"
+          } else {
+            "?"
+          }
+
+          $uri = "${baseUrl}${separator}audience=sts.amazonaws.com"
+
+          $response = Invoke-RestMethod `
+            -Uri $uri `
+            -Headers @{
+              Authorization = "Bearer $requestToken"
+            }
+
+          if (!$response.value) {
+            throw "GitHub did not return an OIDC token"
+          }
+
+          $parts = $response.value.Split(".")
+
+          if ($parts.Length -ne 3) {
+            throw "Unexpected OIDC token format"
+          }
+
+          $payload = $parts[1]
+          $payload = $payload.Replace("-", "+").Replace("_", "/")
+
+          $padding = (4 - ($payload.Length % 4)) % 4
+          $payload = $payload.PadRight(
+            $payload.Length + $padding,
+            "="
+          )
+
+          $decoded = [System.Text.Encoding]::UTF8.GetString(
+            [Convert]::FromBase64String($payload)
+          )
+
+          $claims = $decoded | ConvertFrom-Json
+
+          Write-Host "=========================================="
+          Write-Host "GITHUB OIDC DIAGNOSTICS"
+          Write-Host "=========================================="
+          Write-Host "OIDC SUBJECT: $($claims.sub)"
+          Write-Host "OIDC AUDIENCE: $($claims.aud)"
+          Write-Host "OIDC ISSUER: $($claims.iss)"
+          Write-Host "=========================================="
+
+          if ($claims.aud -ne "sts.amazonaws.com") {
+            throw "Unexpected OIDC audience"
+          }
+
+          if ($claims.iss -ne "https://token.actions.githubusercontent.com") {
+            throw "Unexpected OIDC issuer"
+          }
+
+          Write-Host "OIDC diagnostic completed successfully."
 
       - name: Configure AWS credentials using OIDC
         uses: aws-actions/configure-aws-credentials@v4
@@ -71,19 +147,28 @@ jobs:
           role-to-assume: arn:aws:iam::898534748807:role/innovatech-cs3-github-actions-role
           aws-region: eu-central-1
           unset-current-credentials: true
+          retry-max-attempts: 2
+          allowed-account-ids: "898534748807"
 
       - name: Verify AWS identity
         run: |
-          $identity = aws sts get-caller-identity --query Arn --output text
+          $identity = aws sts get-caller-identity `
+            --query Arn `
+            --output text
+
           if ($LASTEXITCODE -ne 0) {
             throw "AWS authentication failed"
           }
 
           Write-Host "Authenticated as: $identity"
 
-          if ($identity -notlike "arn:aws:sts::898534748807:assumed-role/innovatech-cs3-github-actions-role/*") {
+          $expected = "arn:aws:sts::898534748807:assumed-role/innovatech-cs3-github-actions-role/*"
+
+          if ($identity -notlike $expected) {
             throw "Unexpected AWS role"
           }
+
+          Write-Host "=== AWS AUTHENTICATION SUCCESSFUL ==="
 
       - name: Build and push Docker images
         run: |
@@ -93,21 +178,29 @@ jobs:
           $backend = "${registry}/innovatech-hr-backend:${tag}"
           $frontend = "${registry}/innovatech-hr-frontend:${tag}"
 
+          Write-Host "=== BUILDING BACKEND ==="
+
           docker build --platform linux/amd64 `
             -f app/backend/Dockerfile `
-            -t $backend app/backend
+            -t $backend `
+            app/backend
 
           if ($LASTEXITCODE -ne 0) {
             throw "Backend Docker build failed"
           }
 
+          Write-Host "=== BUILDING FRONTEND ==="
+
           docker build --platform linux/amd64 `
             -f app/frontend/Dockerfile `
-            -t $frontend app/frontend
+            -t $frontend `
+            app/frontend
 
           if ($LASTEXITCODE -ne 0) {
             throw "Frontend Docker build failed"
           }
+
+          Write-Host "=== AUTHENTICATING WITH ECR ==="
 
           $token = aws ecr get-authorization-token `
             --region $env:AWS_REGION `
@@ -126,9 +219,13 @@ jobs:
 
           try {
             $auths = @{}
-            $auths[$registry] = @{ auth = $token.Trim() }
+            $auths[$registry] = @{
+              auth = $token.Trim()
+            }
 
-            $config = @{ auths = $auths } | ConvertTo-Json -Depth 5
+            $config = @{
+              auths = $auths
+            } | ConvertTo-Json -Depth 5
 
             [System.IO.File]::WriteAllText(
               (Join-Path $configDir "config.json"),
@@ -136,20 +233,28 @@ jobs:
               (New-Object System.Text.UTF8Encoding($false))
             )
 
+            Write-Host "=== PUSHING BACKEND TO ECR ==="
+
             docker --config $configDir push $backend
+
             if ($LASTEXITCODE -ne 0) {
               throw "Backend ECR push failed"
             }
 
+            Write-Host "=== PUSHING FRONTEND TO ECR ==="
+
             docker --config $configDir push $frontend
+
             if ($LASTEXITCODE -ne 0) {
               throw "Frontend ECR push failed"
             }
 
-            Write-Host "Both Docker images pushed successfully."
+            Write-Host "=== BOTH IMAGES PUSHED SUCCESSFULLY ==="
           }
           finally {
-            Remove-Item $configDir -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item $configDir `
+              -Recurse -Force -ErrorAction SilentlyContinue
+
             $token = $null
           }
 
@@ -175,39 +280,66 @@ jobs:
 
           rollback() {
               set +e
-              echo "=== ROLLING BACK ==="
-              kubectl -n "$NS" set image deployment/"$BACKEND" backend="$OLD_BACKEND"
-              kubectl -n "$NS" set image deployment/"$FRONTEND" frontend="$OLD_FRONTEND"
-              kubectl -n "$NS" rollout status deployment/"$BACKEND" --timeout=180s
-              kubectl -n "$NS" rollout status deployment/"$FRONTEND" --timeout=180s
+
+              echo "=== RESTORING PREVIOUS IMAGES ==="
+
+              kubectl -n "$NS" set image \
+                deployment/"$BACKEND" backend="$OLD_BACKEND"
+
+              kubectl -n "$NS" set image \
+                deployment/"$FRONTEND" frontend="$OLD_FRONTEND"
+
+              kubectl -n "$NS" rollout status \
+                deployment/"$BACKEND" --timeout=180s
+
+              kubectl -n "$NS" rollout status \
+                deployment/"$FRONTEND" --timeout=180s
           }
 
           trap 'rc=$?; trap - EXIT; if [ "$rc" -ne 0 ]; then rollback; fi; exit "$rc"' EXIT
 
           echo "=== DEPLOYING BACKEND ==="
-          kubectl -n "$NS" set image deployment/"$BACKEND" backend="$NEW_BACKEND"
-          kubectl -n "$NS" rollout status deployment/"$BACKEND" --timeout=180s
+
+          kubectl -n "$NS" set image \
+            deployment/"$BACKEND" backend="$NEW_BACKEND"
+
+          kubectl -n "$NS" rollout status \
+            deployment/"$BACKEND" --timeout=180s
 
           echo "=== VERIFYING BACKEND HEALTH ==="
-          kubectl -n "$NS" exec deployment/"$BACKEND" -c backend -- \
+
+          kubectl -n "$NS" exec deployment/"$BACKEND" \
+            -c backend -- \
             python -c 'import json,urllib.request; x=json.load(urllib.request.urlopen("http://127.0.0.1:8000/health",timeout=10)); assert x.get("status")=="healthy" and x.get("database")=="connected",x; print(x)'
 
           echo "=== DEPLOYING FRONTEND ==="
-          kubectl -n "$NS" set image deployment/"$FRONTEND" frontend="$NEW_FRONTEND"
-          kubectl -n "$NS" rollout status deployment/"$FRONTEND" --timeout=180s
 
-          echo "=== FINAL STATUS ==="
-          kubectl -n "$NS" get deployments "$BACKEND" "$FRONTEND" innovatech-keycloak -o wide
+          kubectl -n "$NS" set image \
+            deployment/"$FRONTEND" frontend="$NEW_FRONTEND"
+
+          kubectl -n "$NS" rollout status \
+            deployment/"$FRONTEND" --timeout=180s
+
+          echo "=== FINAL KUBERNETES STATUS ==="
+
+          kubectl -n "$NS" get deployments \
+            "$BACKEND" "$FRONTEND" innovatech-keycloak -o wide
 
           echo "=== CI/CD DEPLOYMENT SUCCESSFUL ==="
           '@
 
-          $remote = $remote.Replace("__REGISTRY__", $registry).Replace("__TAG__", $tag)
+          $remote = $remote.Replace(
+            "__REGISTRY__", $registry
+          ).Replace(
+            "__TAG__", $tag
+          )
 
           $payload = @{
             DocumentName = "AWS-RunShellScript"
             InstanceIds = @($env:INSTANCE_ID)
-            Parameters = @{ commands = @($remote) }
+            Parameters = @{
+              commands = @($remote)
+            }
           } | ConvertTo-Json -Depth 8
 
           $file = Join-Path $env:RUNNER_TEMP "cs3-deployment.json"
@@ -219,6 +351,8 @@ jobs:
           )
 
           try {
+            Write-Host "=== STARTING SSM DEPLOYMENT ==="
+
             $commandId = aws ssm send-command `
               --cli-input-json "file://$($file.Replace('\','/'))" `
               --region $env:AWS_REGION `
@@ -230,6 +364,7 @@ jobs:
             }
 
             Write-Host "SSM command: $commandId"
+
             $status = "Pending"
 
             for ($i = 0; $i -lt 100; $i++) {
@@ -242,12 +377,15 @@ jobs:
                 --query "Status" `
                 --output text 2>$null
 
-              if ($LASTEXITCODE -eq 0 -and $status -in @(
-                "Success", "Failed", "TimedOut", "Cancelled"
-              )) {
+              if (
+                $LASTEXITCODE -eq 0 -and
+                $status -in @("Success", "Failed", "TimedOut", "Cancelled")
+              ) {
                 break
               }
             }
+
+            Write-Host "=== SSM DEPLOYMENT RESULT ==="
 
             aws ssm get-command-invocation `
               --command-id $commandId `
@@ -259,6 +397,8 @@ jobs:
             if ($status -ne "Success") {
               throw "Kubernetes deployment failed: $status"
             }
+
+            Write-Host "=== KUBERNETES VERIFIED ==="
           }
           finally {
             Remove-Item $file -Force -ErrorAction SilentlyContinue
@@ -266,6 +406,8 @@ jobs:
 
       - name: Invalidate CloudFront cache
         run: |
+          Write-Host "=== INVALIDATING CLOUDFRONT ==="
+
           $invalidationId = aws cloudfront create-invalidation `
             --distribution-id $env:DISTRIBUTION_ID `
             --paths "/index.html" "/employee.html" `
