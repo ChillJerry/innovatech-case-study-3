@@ -1,0 +1,289 @@
+
+name: InnovaTech HR - CI/CD
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/backend/**"
+      - "app/frontend/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: innovatech-cs3-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Test, Build and Deploy
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, windows, x64]
+    timeout-minutes: 30
+
+    defaults:
+      run:
+        shell: powershell
+
+    env:
+      AWS_REGION: eu-central-1
+      AWS_ACCOUNT_ID: "898534748807"
+      INSTANCE_ID: i-0d5347a7b85c8f2bd
+      DISTRIBUTION_ID: E2FBOWGVVQ6JCP
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate backend
+        run: |
+          py -3 -m py_compile `
+            app/backend/auth.py `
+            app/backend/keycloak_client.py `
+            app/backend/main.py `
+            app/backend/onboarding_email.py `
+            app/backend/workspace_automation.py
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Python validation failed"
+          }
+
+          if (Test-Path "app/backend/tests") {
+            py -3 -m unittest discover -s app/backend/tests -p "test_*.py"
+            if ($LASTEXITCODE -ne 0) {
+              throw "Backend tests failed"
+            }
+          } else {
+            Write-Host "No backend test suite found; syntax validation passed."
+          }
+
+          if (!(Test-Path "app/frontend/employee.html")) {
+            throw "Employee frontend is missing"
+          }
+
+      - name: Configure AWS credentials using OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::898534748807:role/innovatech-cs3-github-actions-role
+          aws-region: eu-central-1
+          unset-current-credentials: true
+
+      - name: Verify AWS identity
+        run: |
+          $identity = aws sts get-caller-identity --query Arn --output text
+          if ($LASTEXITCODE -ne 0) {
+            throw "AWS authentication failed"
+          }
+
+          Write-Host "Authenticated as: $identity"
+
+          if ($identity -notlike "arn:aws:sts::898534748807:assumed-role/innovatech-cs3-github-actions-role/*") {
+            throw "Unexpected AWS role"
+          }
+
+      - name: Build and push Docker images
+        run: |
+          $registry = "$($env:AWS_ACCOUNT_ID).dkr.ecr.$($env:AWS_REGION).amazonaws.com"
+          $tag = "sha-$($env:GITHUB_SHA)"
+
+          $backend = "${registry}/innovatech-hr-backend:${tag}"
+          $frontend = "${registry}/innovatech-hr-frontend:${tag}"
+
+          docker build --platform linux/amd64 `
+            -f app/backend/Dockerfile `
+            -t $backend app/backend
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Backend Docker build failed"
+          }
+
+          docker build --platform linux/amd64 `
+            -f app/frontend/Dockerfile `
+            -t $frontend app/frontend
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Frontend Docker build failed"
+          }
+
+          $token = aws ecr get-authorization-token `
+            --region $env:AWS_REGION `
+            --query "authorizationData[0].authorizationToken" `
+            --output text
+
+          if ($LASTEXITCODE -ne 0 -or !$token -or $token -eq "None") {
+            throw "ECR authentication failed"
+          }
+
+          $configDir = Join-Path $env:RUNNER_TEMP (
+            "cs3-ecr-" + [guid]::NewGuid().ToString("N")
+          )
+
+          New-Item -ItemType Directory -Path $configDir | Out-Null
+
+          try {
+            $auths = @{}
+            $auths[$registry] = @{ auth = $token.Trim() }
+
+            $config = @{ auths = $auths } | ConvertTo-Json -Depth 5
+
+            [System.IO.File]::WriteAllText(
+              (Join-Path $configDir "config.json"),
+              $config,
+              (New-Object System.Text.UTF8Encoding($false))
+            )
+
+            docker --config $configDir push $backend
+            if ($LASTEXITCODE -ne 0) {
+              throw "Backend ECR push failed"
+            }
+
+            docker --config $configDir push $frontend
+            if ($LASTEXITCODE -ne 0) {
+              throw "Frontend ECR push failed"
+            }
+
+            Write-Host "Both Docker images pushed successfully."
+          }
+          finally {
+            Remove-Item $configDir -Recurse -Force -ErrorAction SilentlyContinue
+            $token = $null
+          }
+
+      - name: Deploy to Kubernetes using SSM
+        run: |
+          $registry = "$($env:AWS_ACCOUNT_ID).dkr.ecr.$($env:AWS_REGION).amazonaws.com"
+          $tag = "sha-$($env:GITHUB_SHA)"
+
+          $remote = @'
+          set -eu
+
+          export KUBECONFIG=/etc/kubernetes/admin.conf
+
+          NS=innovatech-hr
+          BACKEND=innovatech-hr-backend
+          FRONTEND=innovatech-hr-frontend
+
+          NEW_BACKEND=__REGISTRY__/innovatech-hr-backend:__TAG__
+          NEW_FRONTEND=__REGISTRY__/innovatech-hr-frontend:__TAG__
+
+          OLD_BACKEND=$(kubectl -n "$NS" get deployment "$BACKEND" -o jsonpath='{.spec.template.spec.containers[0].image}')
+          OLD_FRONTEND=$(kubectl -n "$NS" get deployment "$FRONTEND" -o jsonpath='{.spec.template.spec.containers[0].image}')
+
+          rollback() {
+              set +e
+              echo "=== ROLLING BACK ==="
+              kubectl -n "$NS" set image deployment/"$BACKEND" backend="$OLD_BACKEND"
+              kubectl -n "$NS" set image deployment/"$FRONTEND" frontend="$OLD_FRONTEND"
+              kubectl -n "$NS" rollout status deployment/"$BACKEND" --timeout=180s
+              kubectl -n "$NS" rollout status deployment/"$FRONTEND" --timeout=180s
+          }
+
+          trap 'rc=$?; trap - EXIT; if [ "$rc" -ne 0 ]; then rollback; fi; exit "$rc"' EXIT
+
+          echo "=== DEPLOYING BACKEND ==="
+          kubectl -n "$NS" set image deployment/"$BACKEND" backend="$NEW_BACKEND"
+          kubectl -n "$NS" rollout status deployment/"$BACKEND" --timeout=180s
+
+          echo "=== VERIFYING BACKEND HEALTH ==="
+          kubectl -n "$NS" exec deployment/"$BACKEND" -c backend -- \
+            python -c 'import json,urllib.request; x=json.load(urllib.request.urlopen("http://127.0.0.1:8000/health",timeout=10)); assert x.get("status")=="healthy" and x.get("database")=="connected",x; print(x)'
+
+          echo "=== DEPLOYING FRONTEND ==="
+          kubectl -n "$NS" set image deployment/"$FRONTEND" frontend="$NEW_FRONTEND"
+          kubectl -n "$NS" rollout status deployment/"$FRONTEND" --timeout=180s
+
+          echo "=== FINAL STATUS ==="
+          kubectl -n "$NS" get deployments "$BACKEND" "$FRONTEND" innovatech-keycloak -o wide
+
+          echo "=== CI/CD DEPLOYMENT SUCCESSFUL ==="
+          '@
+
+          $remote = $remote.Replace("__REGISTRY__", $registry).Replace("__TAG__", $tag)
+
+          $payload = @{
+            DocumentName = "AWS-RunShellScript"
+            InstanceIds = @($env:INSTANCE_ID)
+            Parameters = @{ commands = @($remote) }
+          } | ConvertTo-Json -Depth 8
+
+          $file = Join-Path $env:RUNNER_TEMP "cs3-deployment.json"
+
+          [System.IO.File]::WriteAllText(
+            $file,
+            $payload,
+            (New-Object System.Text.UTF8Encoding($false))
+          )
+
+          try {
+            $commandId = aws ssm send-command `
+              --cli-input-json "file://$($file.Replace('\','/'))" `
+              --region $env:AWS_REGION `
+              --query "Command.CommandId" `
+              --output text
+
+            if ($LASTEXITCODE -ne 0 -or !$commandId) {
+              throw "Unable to start SSM deployment"
+            }
+
+            Write-Host "SSM command: $commandId"
+            $status = "Pending"
+
+            for ($i = 0; $i -lt 100; $i++) {
+              Start-Sleep -Seconds 5
+
+              $status = aws ssm get-command-invocation `
+                --command-id $commandId `
+                --instance-id $env:INSTANCE_ID `
+                --region $env:AWS_REGION `
+                --query "Status" `
+                --output text 2>$null
+
+              if ($LASTEXITCODE -eq 0 -and $status -in @(
+                "Success", "Failed", "TimedOut", "Cancelled"
+              )) {
+                break
+              }
+            }
+
+            aws ssm get-command-invocation `
+              --command-id $commandId `
+              --instance-id $env:INSTANCE_ID `
+              --region $env:AWS_REGION `
+              --query "{Status:Status,Output:StandardOutputContent,Error:StandardErrorContent}" `
+              --output json
+
+            if ($status -ne "Success") {
+              throw "Kubernetes deployment failed: $status"
+            }
+          }
+          finally {
+            Remove-Item $file -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Invalidate CloudFront cache
+        run: |
+          $invalidationId = aws cloudfront create-invalidation `
+            --distribution-id $env:DISTRIBUTION_ID `
+            --paths "/index.html" "/employee.html" `
+            --query "Invalidation.Id" `
+            --output text
+
+          if ($LASTEXITCODE -ne 0 -or !$invalidationId) {
+            throw "CloudFront invalidation failed"
+          }
+
+          Write-Host "Invalidation: $invalidationId"
+
+          aws cloudfront wait invalidation-completed `
+            --distribution-id $env:DISTRIBUTION_ID `
+            --id $invalidationId
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "CloudFront invalidation did not complete"
+          }
+
+          Write-Host "=== PIPELINE COMPLETED SUCCESSFULLY ==="
