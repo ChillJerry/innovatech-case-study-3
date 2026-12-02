@@ -148,7 +148,6 @@ jobs:
           aws-region: eu-central-1
           unset-current-credentials: true
           retry-max-attempts: 2
-          allowed-account-ids: "898534748807"
 
       - name: Verify AWS identity
         run: |
@@ -333,6 +332,8 @@ jobs:
           ).Replace(
             "__TAG__", $tag
           )
+          # Convert Windows CRLF line endings to Unix LF for AWS SSM
+          $remote = $remote.Replace("`r`n", "`n").Replace("`r", "`n")
 
           $payload = @{
             DocumentName = "AWS-RunShellScript"
