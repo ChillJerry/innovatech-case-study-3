@@ -1,5 +1,4 @@
 import os
-from pathlib import Path
 from typing import Literal
 
 import boto3
@@ -13,14 +12,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, EmailStr
 from botocore.exceptions import BotoCoreError, ClientError
 
-from auth import require_hr
-from keycloak_client import onboard_identity, offboard_identity
-from workspace_automation import (
-    create_employee_workspace,
-    dispatch_workspace_install,
-    get_workspace_install_status,
-    terminate_employee_workspace
-)
+from auth import require_hr, require_employee
+from keycloak_client import (onboard_identity,offboard_identity, find_user, set_temporary_password, set_user_enabled)
+from onboarding_email import (generate_temporary_password, send_onboarding_email)
+from workspace_automation import (create_employee_workspace, dispatch_workspace_install, get_workspace_install_status, terminate_employee_workspace)
 
 load_dotenv()
 
@@ -147,7 +142,7 @@ def get_employee_workspace_status(
         with get_connection() as conn:
             employee = conn.execute(
                 """
-                SELECT id, role, status, workspace_instance_id,
+                SELECT id, name, email, role, status, workspace_instance_id,
                        workspace_command_id, workspace_status, workspace_error
                 FROM employees
                 WHERE id = %s
@@ -216,7 +211,7 @@ def get_employee_workspace_status(
                                     workspace_error = NULL,
                                     workspace_updated_at = NOW()
                                 WHERE id = %s
-                                RETURNING id, role, status,
+                                RETURNING id, name, email, role, status,
                                           workspace_instance_id,
                                           workspace_command_id,
                                           workspace_status,
@@ -250,7 +245,7 @@ def get_employee_workspace_status(
                                 END,
                                 workspace_updated_at = NOW()
                             WHERE id = %s
-                            RETURNING id, role, status,
+                            RETURNING id, name, email, role, status,
                                       workspace_instance_id,
                                       workspace_command_id,
                                       workspace_status,
@@ -304,13 +299,57 @@ def get_employee_workspace_status(
                     ).fetchone()
 
 
+                    # Only send an invitation after workspace provisioning
+            # and the Windows security baseline have completed.
+            email_delivery = {"status": "pending_workspace"}
+
+            if (
+                    employee["status"] != "Inactive"
+                    and employee["workspace_status"] == "completed"
+            ):
+                try:
+                    users = find_user(employee["email"])
+
+                    if len(users) != 1:
+                        raise ValueError(
+                            "Employee account not found or ambiguous"
+                        )
+
+                    if users[0].get("enabled"):
+                        email_delivery = {
+                            "status": "already_enabled"
+                        }
+                    else:
+                        email_delivery = deliver_employee_invitation(
+                            username=employee["email"],
+                            name=employee["name"]
+                        )
+
+                except (
+                        BotoCoreError,
+                        ClientError,
+                        httpx.HTTPError,
+                        RuntimeError,
+                        ValueError
+                ):
+                    logger.exception(
+                        "Onboarding email failed for employee %s",
+                        employee_id
+                    )
+
+                    email_delivery = {
+                        "status": "failed",
+                        "error": "Onboarding invitation could not be sent"
+                    }
+
             return {
                 "employee_id": employee_id,
                 "status": employee["status"],
                 "workspace_instance_id": employee["workspace_instance_id"],
                 "workspace_command_id": employee["workspace_command_id"],
                 "workspace_status": employee["workspace_status"],
-                "workspace_error": employee["workspace_error"]
+                "workspace_error": employee["workspace_error"],
+                "email_delivery": email_delivery
             }
 
     except (
@@ -329,6 +368,64 @@ def get_employee_workspace_status(
             detail="Unable to update workspace status"
         ) from exc
 
+
+def deliver_employee_invitation(username, name):
+    users = find_user(username)
+
+    if len(users) != 1:
+        raise ValueError("Employee account not found")
+
+    if users[0].get("enabled"):
+        raise ValueError("Employee account already enabled")
+
+    password = generate_temporary_password()
+
+    set_temporary_password(username, password)
+
+    message_id = send_onboarding_email(
+        email=username,
+        name=name,
+        password=password
+    )
+
+    set_user_enabled(username, True)
+
+    return {
+        "status": "sent",
+        "message_id": message_id
+    }
+
+@app.get("/employee/me")
+def get_my_employee_details(
+        claims: dict = Depends(require_employee)
+):
+    username = claims["preferred_username"].strip().lower()
+
+    with get_connection() as conn:
+        employee = conn.execute(
+            """
+            SELECT
+                id,
+                name,
+                email,
+                department,
+                role,
+                status,
+                workspace_status
+            FROM employees
+            WHERE LOWER(email) = %s
+              AND status <> 'Inactive'
+            """,
+            (username,)
+        ).fetchone()
+
+    if employee is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Employee not found"
+        )
+
+    return employee
 
 @app.post("/employees", status_code=201)
 def create_employee(
@@ -379,6 +476,8 @@ def create_employee(
                 group_name=group_name
             )
 
+        email_delivery = {"status": "pending_workspace"}
+
         try:
             instance_id = create_employee_workspace(
                 workspace_key=f"employee-{new_employee['id']}",
@@ -415,6 +514,7 @@ def create_employee(
 
             return {
                 **new_employee,
+                "email_delivery": email_delivery,
                 "workspace_provisioning": {
                     "status": "failed",
                     "instance_id": None,
@@ -442,6 +542,7 @@ def create_employee(
 
         return {
             **new_employee,
+            "email_delivery": email_delivery,
             "workspace_provisioning": {
                 "status": "starting",
                 "instance_id": instance_id,
@@ -466,6 +567,9 @@ def create_employee(
             status_code=502,
             detail="Keycloak provisioning failed"
         )
+
+
+
 
 
 def cleanup_employee_workspace(employee_id: int) -> dict:
@@ -551,7 +655,45 @@ def cleanup_employee_workspace(employee_id: int) -> dict:
         "error": cleanup_error
     }
 
+def send_offboarding_email(email: str, name: str) -> str:
+    sender = os.getenv("SES_FROM_EMAIL")
+    if not sender:
+        raise RuntimeError("SES_FROM_EMAIL is not configured")
 
+    ses = boto3.client(
+        "sesv2",
+        region_name=os.getenv("AWS_REGION", "eu-central-1")
+    )
+
+    response = ses.send_email(
+        FromEmailAddress=f"InnovaTech HR <{sender}>",
+        Destination={"ToAddresses": [email]},
+        Content={
+            "Simple": {
+                "Subject": {
+                    "Data": "InnovaTech - Account Deactivation Confirmation"
+                },
+                "Body": {
+                    "Text": {
+                        "Data": (
+                            f"Hello {name},\n\n"
+                            "This email confirms that your InnovaTech "
+                            "employee account has been deactivated.\n\n"
+                            "You can no longer use this account to access "
+                            "company services.\n\n"
+                            "If this change was unexpected, please contact "
+                            "the HR team.\n\n"
+                            "Best regards,\n"
+                            "InnovaTech HR"
+                        ),
+                        "Charset": "UTF-8"
+                    }
+                }
+            }
+        }
+    )
+
+    return response["MessageId"]
 @app.post("/employees/{employee_id}/workspace/cleanup")
 def retry_workspace_cleanup(
         employee_id: int,
@@ -567,7 +709,7 @@ def offboard_employee(
     with get_connection() as conn:
         employee = conn.execute(
             """
-            SELECT id, email, role, status
+            SELECT id, name, email, role, status
             FROM employees
             WHERE id = %s
             """,
@@ -629,9 +771,37 @@ def offboard_employee(
 
     cleanup = cleanup_employee_workspace(employee_id)
 
+    try:
+        message_id = send_offboarding_email(
+            employee["email"],
+            employee["name"]
+        )
+
+        email_delivery = {
+        "status": "sent",
+        "message_id": message_id
+        }
+    except (
+        BotoCoreError,
+        ClientError,
+        RuntimeError,
+        ValueError,
+        KeyError
+    ):
+        logger.exception(
+        "Offboarding email failed for employee %s",
+        employee_id
+        )
+
+        email_delivery = {
+        "status": "failed"
+        }
+
     return {
         "employee_id": employee_id,
         "status": "Inactive",
         "keycloak": result,
-        "workspace_cleanup": cleanup
+        "workspace_cleanup": cleanup,
+        "email_delivery": email_delivery
     }
+

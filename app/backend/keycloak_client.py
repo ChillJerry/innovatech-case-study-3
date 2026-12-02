@@ -50,12 +50,36 @@ def create_user(username, email, first_name, last_name):
             "firstName": first_name,
             "lastName": last_name,
             "enabled": False,
+            "requiredActions": ["UPDATE_PASSWORD"],
         },
         timeout=10.0,
     )
     response.raise_for_status()
     return response.headers.get("Location", "").rsplit("/", 1)[-1]
 
+
+def set_temporary_password(username, password):
+    users = find_user(username)
+
+    if len(users) != 1:
+        raise ValueError("Employee not found")
+
+    user_id = users[0]["id"]
+
+    response = httpx.put(
+        f"{KEYCLOAK_URL}/admin/realms/{KEYCLOAK_REALM}/users/{user_id}/reset-password",
+        headers={
+            "Authorization": f"Bearer {get_access_token()}"
+        },
+        json={
+            "type": "password",
+            "value": password,
+            "temporary": True
+        },
+        timeout=10.0
+    )
+
+    response.raise_for_status()
 
 def assign_group(username, group_name):
     if group_name not in ("Finance", "IT-Support"):
